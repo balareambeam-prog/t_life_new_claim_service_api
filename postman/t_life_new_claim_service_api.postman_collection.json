@@ -1,0 +1,345 @@
+{
+  "info": {
+    "name": "t_life_new_claim_service_api",
+    "description": "Claim Service API: Notification (FCM), SMS / OTP, Health.\n\nSet the collection variables first:\n- base_url: https://localhost:7067 (Visual Studio https profile) or http://localhost:5176\n- access_token: Azure AD access token. Leave empty in Development (Authorization:Enabled=false).\n- device_token / device_token_2: FCM registration tokens from the mobile app.\n- topic: group (FCM topic) name.\n\nResponses use the standard envelope: success, data, message, code.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      { "key": "token", "value": "{{access_token}}", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "https://localhost:7067" },
+    { "key": "access_token", "value": "" },
+    { "key": "device_token", "value": "PASTE_FCM_REGISTRATION_TOKEN_1" },
+    { "key": "device_token_2", "value": "PASTE_FCM_REGISTRATION_TOKEN_2" },
+    { "key": "topic", "value": "claim-agents" },
+    { "key": "mobile_no", "value": "0812345678" },
+    { "key": "message_id", "value": "" },
+    { "key": "otp_ref", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Notification",
+      "description": "Push notifications through Firebase Cloud Messaging.\n\nCodes: 00, NOTIFY_PARTIAL (200, some tokens failed), NOTIFY_FAILED (502), NOTIFY_TOKEN_INVALID (400, delete the token), NOTIFY_NOT_CONFIGURED (503), INVALID_REQUEST (400).",
+      "item": [
+        {
+          "name": "Send to device (individual)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has message_id', () => pm.expect(pm.response.json().data.message_id).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SendToDevice",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SendToDevice"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{device_token}}\",\n  \"user_id\": \"U001\",\n  \"title\": \"สถานะเคลมของคุณ\",\n  \"body\": \"เคลมเลขที่ CL-2026-0001 ได้รับการอนุมัติแล้ว\",\n  \"image_url\": null,\n  \"data\": {\n    \"claim_no\": \"CL-2026-0001\",\n    \"screen\": \"claim_detail\"\n  },\n  \"priority\": \"High\",\n  \"android_channel_id\": null,\n  \"badge\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Send to one FCM registration token.\n\n400 NOTIFY_TOKEN_INVALID = the token is unregistered or invalid: delete it."
+          }
+        },
+        {
+          "name": "Send simple image (title + body + image)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SendToDevice",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SendToDevice"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{device_token}}\",\n  \"user_id\": \"U001\",\n  \"title\": \"ทดสอบ noti มีรูป\",\n  \"body\": \"ข้อความสั้น ๆ พร้อมรูปภาพ 1 รูป\",\n  \"image_url\": \"https://placehold.co/1024x512/1b4d2c/ffffff.png?text=T+LIFE+Notification\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "The simplest notification with a picture: only title, body and image_url.\n\nimage_url must be public https (for example a public Azure Blob or the company CDN). Use a 2:1 image (1024x512), under 1 MB."
+          }
+        },
+        {
+          "name": "Send rich card (icon + image + Click + reference)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has notification_id', () => pm.expect(pm.response.json().data.notification_id).to.be.a('string'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SendToDevice",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SendToDevice"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{device_token}}\",\n  \"user_id\": \"U001\",\n  \"title\": \"แพ็กเกจประกันสุขภาพ คุ้มครบทุกวัย!\",\n  \"body\": \"Health plan for the whole family.\\nCustomer with policy No. 8881712010\\nSpecial offer from THB199/month or THB1,999/year.\\nOffer: 1 Dec 2026 - 31 Jan 2027.\\nLimit 1 offer/policy.\",\n  \"image_url\": \"https://placehold.co/800x800/1b4d2c/ffffff.png?text=T+LIFE%0AHEALTH+PLAN\",\n  \"icon_url\": \"https://placehold.co/192x192/2f9e44/ffffff.png?text=T\",\n  \"click_url\": \"https://www.example.com/promotion/health-2027\",\n  \"click_label\": \"Click\",\n  \"reference\": \"888-171-2010\",\n  \"category\": \"promotion\",\n  \"data\": {\n    \"screen\": \"promotion_detail\",\n    \"promotion_code\": \"HEALTH2027\"\n  },\n  \"priority\": \"High\",\n  \"badge\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "In-app card layout: icon_url (top-left icon), title, body (\\n = new line), click_url + click_label (the 'Click' link), image_url (large banner), reference (chip under the card), sent_at (time).\n\nAll of them also go to the app in the data payload: notification_id, sent_at, title, body, image_url, icon_url, click_url, click_label, reference, category + your own data keys.\n\nThe placehold.co images are for testing only: use the company https CDN in production (picsum.photos / unsplash are blocked on the company network)."
+          }
+        },
+        {
+          "name": "Broadcast to devices (per person)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().data;",
+                  "pm.test('Counts add up', () => pm.expect(d.success_count + d.failure_count).to.eql(d.total_count));",
+                  "const dead = (d.failures || []).filter(f => f.remove_token).map(f => f.token);",
+                  "if (dead.length) console.log('Tokens to delete:', dead);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/BroadcastToDevices",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "BroadcastToDevices"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tokens\": [\n    \"{{device_token}}\",\n    \"{{device_token_2}}\"\n  ],\n  \"title\": \"แจ้งเตือนจาก T Life\",\n  \"body\": \"กรุณาอัปโหลดเอกสารเพิ่มเติมสำหรับเคลมของคุณ\",\n  \"data\": {\n    \"screen\": \"claim_documents\"\n  },\n  \"priority\": \"High\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Same message to many tokens (sent in FCM batches of 500, up to Fcm:MaxBroadcastTokens).\n\nPartial failure = 200 with code NOTIFY_PARTIAL. failures[].remove_token = true marks tokens to delete."
+          }
+        },
+        {
+          "name": "Send to topic (group)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SendToTopic",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SendToTopic"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"{{topic}}\",\n  \"title\": \"ประกาศ\",\n  \"body\": \"ระบบเคลมจะปิดปรับปรุงคืนนี้ 23:00 - 01:00 น.\",\n  \"data\": {\n    \"screen\": \"announcement\"\n  },\n  \"priority\": \"Normal\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Send to every device subscribed to the topic. Run 'Subscribe topic' first.\n\nTopic: letters, digits and - _ . ~ % only (no /topics/ prefix)."
+          }
+        },
+        {
+          "name": "Subscribe topic (add to group)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SubscribeTopic",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SubscribeTopic"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"{{topic}}\",\n  \"tokens\": [\n    \"{{device_token}}\",\n    \"{{device_token_2}}\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Unsubscribe topic (remove from group)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/UnsubscribeTopic",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "UnsubscribeTopic"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"{{topic}}\",\n  \"tokens\": [\n    \"{{device_token_2}}\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            }
+          }
+        },
+        {
+          "name": "Validation error example (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('INVALID_REQUEST', () => pm.expect(pm.response.json().code).to.eql('INVALID_REQUEST'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Notification/SendToTopic",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Notification", "SendToTopic"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"invalid topic name\",\n  \"title\": \"\",\n  \"body\": \"x\",\n  \"data\": { \"from\": \"reserved key\" }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Bad topic, empty title and a reserved data key: returns 400 with the errors per field in data."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sms",
+      "item": [
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Sms/SendMessage",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Sms", "SendMessage"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": \"{{mobile_no}}\",\n  \"name\": \"ทดสอบ\",\n  \"message\": null\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "message empty = SMSMessage template with $(name)."
+          }
+        },
+        {
+          "name": "Send OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const d = pm.response.json().data;",
+                  "if (d) { pm.collectionVariables.set('message_id', d.message_id); pm.collectionVariables.set('otp_ref', d.ref); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Sms/SendMessageOtp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Sms", "SendMessageOtp"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": \"{{mobile_no}}\",\n  \"otp_type\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Saves message_id and ref into collection variables for 'Verify OTP'."
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/api/Sms/VerifyMessageOtp",
+              "host": ["{{base_url}}"],
+              "path": ["api", "Sms", "VerifyMessageOtp"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message_id\": \"{{message_id}}\",\n  \"ref\": \"{{otp_ref}}\",\n  \"otp\": \"123456\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Always 200: check success and code (OTP_INVALID, OTP_EXPIRED, OTP_LIMIT)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": {
+          "raw": "{{base_url}}/health",
+          "host": ["{{base_url}}"],
+          "path": ["health"]
+        }
+      }
+    }
+  ]
+}

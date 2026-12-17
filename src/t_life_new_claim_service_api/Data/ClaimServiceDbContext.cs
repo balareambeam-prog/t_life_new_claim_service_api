@@ -8,6 +8,9 @@ namespace t_life_new_claim_service_api.Data
         public DbSet<SendOtp> SendOtps => Set<SendOtp>();
         public DbSet<SmsLog> SmsLogs => Set<SmsLog>();
         public DbSet<ApiLog> ApiLogs => Set<ApiLog>();
+        public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
+        public DbSet<PersonalNotification> PersonalNotifications => Set<PersonalNotification>();
+        public DbSet<BroadcastNotification> BroadcastNotifications => Set<BroadcastNotification>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

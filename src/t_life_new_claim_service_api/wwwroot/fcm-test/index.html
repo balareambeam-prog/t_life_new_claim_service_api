@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FCM Test – Mock App</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">FCM Test Console <span class="muted">· t_life_new_claim_service_api (Development)</span></div>
+    <div id="globalStatus" class="pill pill-idle">ยังไม่ได้ตั้งค่า</div>
+  </header>
+
+  <main class="layout">
+    <!-- 1. Setup -->
+    <section class="panel">
+      <h2>1. ตั้งค่า Firebase (Web)</h2>
+      <label for="cfgText">firebaseConfig <span class="muted">(วางจาก Project settings → General → Your apps → Web)</span></label>
+      <textarea id="cfgText" rows="8" spellcheck="false" placeholder='const firebaseConfig = {&#10;  apiKey: "...",&#10;  authDomain: "...",&#10;  projectId: "claim-service-2ac39",&#10;  messagingSenderId: "...",&#10;  appId: "..."&#10;};'></textarea>
+
+      <label for="vapidKey">VAPID key <span class="muted">(Cloud Messaging → Web Push certificates)</span></label>
+      <input id="vapidKey" type="text" spellcheck="false" placeholder="BExxxxxxxx...">
+
+      <div class="row">
+        <button id="btnSaveCfg" class="btn">บันทึก</button>
+        <button id="btnClearCfg" class="btn btn-ghost">ล้างค่า</button>
+      </div>
+
+      <h2>2. เปิดรับ Notification บน Chrome</h2>
+      <div class="row">
+        <button id="btnEnable" class="btn btn-primary" disabled>เปิดรับ Notification</button>
+        <button id="btnDeleteToken" class="btn btn-ghost" disabled>ลบ token</button>
+      </div>
+      <div class="kv"><span>Permission</span><b id="permStatus">-</b></div>
+
+      <label for="tokenBox">Device token ของ browser นี้</label>
+      <textarea id="tokenBox" rows="5" readonly placeholder="กด 'เปิดรับ Notification' เพื่อขอ token"></textarea>
+      <div class="row">
+        <button id="btnCopyToken" class="btn btn-ghost" disabled>Copy token</button>
+      </div>
+
+      <label class="check">
+        <input id="chkForegroundToast" type="checkbox" checked>
+        แสดง Chrome notification ด้วยตอนเปิดหน้านี้อยู่ (foreground)
+      </label>
+
+      <div id="setupLog" class="log"></div>
+    </section>
+
+    <!-- 2. Mock app -->
+    <section class="phone-wrap">
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="statusbar"><span id="clock">--:--</span><span>5G ▮▮▮ 🔋</span></div>
+
+        <div id="headsUp" class="heads-up" hidden>
+          <img id="huIcon" class="hu-icon" alt="">
+          <div class="hu-text">
+            <div class="hu-app">T Life · ตอนนี้</div>
+            <div id="huTitle" class="hu-title"></div>
+            <div id="huBody" class="hu-body"></div>
+          </div>
+        </div>
+
+        <div class="app-header">
+          <div class="app-name">T Life</div>
+          <div class="app-actions">
+            <button id="btnMarkAll" class="link-btn">อ่านทั้งหมด</button>
+            <button id="btnClearInbox" class="link-btn">ล้าง</button>
+            <div class="bell">🔔<span id="unreadBadge" class="badge" hidden>0</span></div>
+          </div>
+        </div>
+        <div id="chips" class="chips"></div>
+
+        <div id="inbox" class="inbox"></div>
+        <div id="emptyInbox" class="empty">
+          <div class="empty-icon">📭</div>
+          <div>ยังไม่มีข้อความ</div>
+          <div class="muted small">ส่ง noti จากแผงด้านขวา หรือจาก Postman</div>
+        </div>
+
+        <div id="phoneToast" class="phone-toast" hidden></div>
+      </div>
+    </section>
+
+    <!-- 3. Sender -->
+    <section class="panel">
+      <h2>3. ส่งทดสอบ (เรียก API นี้)</h2>
+      <div class="row">
+        <button id="btnPresetSimple" class="btn btn-ghost">ตัวอย่าง: มีรูปอย่างเดียว</button>
+        <button id="btnPresetPromo" class="btn btn-ghost">ตัวอย่าง: โปรโมชัน</button>
+        <button id="btnPresetClaim" class="btn btn-ghost">ตัวอย่าง: เคลม</button>
+      </div>
+
+      <form id="sendForm" autocomplete="off">
+        <label>ส่งแบบ</label>
+        <div class="seg">
+          <label><input type="radio" name="mode" value="device" checked> รายบุคคล</label>
+          <label><input type="radio" name="mode" value="broadcast"> Broadcast รายคน</label>
+          <label><input type="radio" name="mode" value="topic"> Group (topic)</label>
+        </div>
+
+        <div id="extraTokensRow" hidden>
+          <label for="extraTokens">tokens เพิ่มเติม <span class="muted">(บรรทัดละ 1 token; token ของ browser นี้ใส่ให้อัตโนมัติ)</span></label>
+          <textarea id="extraTokens" rows="3" spellcheck="false"></textarea>
+        </div>
+
+        <div id="topicRow" hidden>
+          <label for="topic">topic</label>
+          <div class="row">
+            <input id="topic" type="text" value="claim-test">
+            <button type="button" id="btnSubscribe" class="btn btn-ghost">Subscribe เครื่องนี้</button>
+            <button type="button" id="btnUnsubscribe" class="btn btn-ghost">Unsubscribe</button>
+          </div>
+        </div>
+
+        <label for="fTitle">title *</label>
+        <input id="fTitle" type="text" maxlength="200" required>
+
+        <label for="fBody">body * <span class="muted">(Enter = ขึ้นบรรทัดใหม่)</span></label>
+        <textarea id="fBody" rows="5" maxlength="1000" required></textarea>
+
+        <div class="grid2">
+          <div>
+            <label for="fImage">image_url</label>
+            <input id="fImage" type="url" placeholder="https://...">
+          </div>
+          <div>
+            <label for="fIcon">icon_url</label>
+            <input id="fIcon" type="url" placeholder="https://...">
+          </div>
+          <div>
+            <label for="fClickUrl">click_url</label>
+            <input id="fClickUrl" type="text" placeholder="https://... หรือ tlife://...">
+          </div>
+          <div>
+            <label for="fClickLabel">click_label</label>
+            <input id="fClickLabel" type="text" maxlength="30" placeholder="Click">
+          </div>
+          <div>
+            <label for="fReference">reference</label>
+            <input id="fReference" type="text" maxlength="50" placeholder="888-171-2010">
+          </div>
+          <div>
+            <label for="fCategory">category</label>
+            <input id="fCategory" type="text" maxlength="30" placeholder="promotion">
+          </div>
+        </div>
+
+        <label for="fData">data <span class="muted">(JSON, ไม่บังคับ)</span></label>
+        <textarea id="fData" rows="3" spellcheck="false" placeholder='{ "screen": "promotion_detail" }'></textarea>
+
+        <div class="row">
+          <button type="submit" id="btnSend" class="btn btn-primary">ส่ง</button>
+          <span id="sendHint" class="muted small"></span>
+        </div>
+      </form>
+
+      <label>Response</label>
+      <pre id="apiResponse" class="response">-</pre>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

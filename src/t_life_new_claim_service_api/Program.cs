@@ -12,9 +12,11 @@ using t_life_new_claim_service_api.Middleware;
 using t_life_new_claim_service_api.Models.Domain;
 using t_life_new_claim_service_api.Options;
 using t_life_new_claim_service_api.Queries.ApiLogs;
+using t_life_new_claim_service_api.Queries.Notification;
 using t_life_new_claim_service_api.Queries.Sms;
 using t_life_new_claim_service_api.Security;
 using t_life_new_claim_service_api.Services.ApiLogs;
+using t_life_new_claim_service_api.Services.Notification;
 using t_life_new_claim_service_api.Services.Sms;
 
 // Console logger until configuration is loaded, so startup failures are still visible.
@@ -36,6 +38,7 @@ try
     builder.Services.AddOptions<MessageOtpKeyOptions>().BindConfiguration(MessageOtpKeyOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
     builder.Services.AddOptions<ApiLoggingOptions>().BindConfiguration(ApiLoggingOptions.SectionName);
     builder.Services.AddOptions<SmsRateLimitOptions>().BindConfiguration(SmsRateLimitOptions.SectionName);
+    builder.Services.AddOptions<FcmOptions>().BindConfiguration(FcmOptions.SectionName).ValidateDataAnnotations().ValidateOnStart();
     builder.Services.AddSingleton(TimeProvider.System);
 
     // ---------- EF Core ----------
@@ -61,6 +64,11 @@ try
         client.Timeout = TimeSpan.FromSeconds(sms.TimeoutSeconds);
     });
 
+    // FCM push notifications. The Firebase app is created on first use (see FcmClient).
+    builder.Services.AddSingleton<IFcmClient, FcmClient>();
+    builder.Services.AddScoped<INotificationLogQuery, NotificationLogQuery>();
+    builder.Services.AddScoped<INotificationService, NotificationService>();
+
     builder.Services.AddSingleton<IApiLogQueue, ApiLogQueue>();
     builder.Services.AddHostedService<ApiLogBackgroundService>();
 
@@ -84,9 +92,13 @@ try
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.AddPolicy(RateLimitPolicies.Sms, httpContext =>
+        options.AddPolicy(RateLimitPolicies.Sms, httpContext => PerIpLimiter(httpContext, SmsRateLimitOptions.SectionName, new SmsRateLimitOptions()));
+        options.AddPolicy(RateLimitPolicies.Notification, httpContext =>
+            PerIpLimiter(httpContext, SmsRateLimitOptions.NotificationSectionName, new SmsRateLimitOptions { PermitLimit = 60 }));
+
+        RateLimitPartition<string> PerIpLimiter(HttpContext httpContext, string section, SmsRateLimitOptions defaults)
         {
-            var limits = configuration.GetSection(SmsRateLimitOptions.SectionName).Get<SmsRateLimitOptions>() ?? new SmsRateLimitOptions();
+            var limits = configuration.GetSection(section).Get<SmsRateLimitOptions>() ?? defaults;
             return RateLimitPartition.GetFixedWindowLimiter(
                 httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
@@ -95,7 +107,7 @@ try
                     Window = TimeSpan.FromSeconds(limits.WindowSeconds),
                     QueueLimit = 0,
                 });
-        });
+        }
     });
 
     // Azure App Service / Application Gateway put the client IP in X-Forwarded-For.
@@ -180,6 +192,14 @@ try
     }
 
     app.UseHttpsRedirection();
+
+    // FCM test page / mock app (wwwroot/fcm-test): Development only, and never published (see csproj).
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
+    }
+
     app.UseAuthentication();
     app.UseAuthorization();
     app.UseRateLimiter();

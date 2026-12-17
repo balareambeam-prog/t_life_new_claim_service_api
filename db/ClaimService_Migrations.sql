@@ -152,3 +152,170 @@ END;
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214091521_AddNotificationLogs'
+)
+BEGIN
+    CREATE TABLE [NotificationLogs] (
+        [NotificationLogId] uniqueidentifier NOT NULL,
+        [TraceId] varchar(64) NULL,
+        [BatchId] uniqueidentifier NOT NULL,
+        [SendType] varchar(20) NOT NULL,
+        [Target] varchar(4096) NOT NULL,
+        [Title] nvarchar(200) NULL,
+        [Body] nvarchar(1000) NULL,
+        [Data] nvarchar(4000) NULL,
+        [IsSuccess] bit NOT NULL,
+        [ProviderMessageId] varchar(200) NULL,
+        [ErrorCode] varchar(50) NULL,
+        [ErrorMessage] nvarchar(2000) NULL,
+        [DurationMs] bigint NOT NULL,
+        [CreatedDate] datetime2 NOT NULL,
+        CONSTRAINT [PK_NotificationLogs] PRIMARY KEY ([NotificationLogId])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214091521_AddNotificationLogs'
+)
+BEGIN
+    CREATE INDEX [IX_NotificationLogs_BatchId] ON [NotificationLogs] ([BatchId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214091521_AddNotificationLogs'
+)
+BEGIN
+    CREATE INDEX [IX_NotificationLogs_CreatedDate] ON [NotificationLogs] ([CreatedDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214091521_AddNotificationLogs'
+)
+BEGIN
+    CREATE INDEX [IX_NotificationLogs_TraceId] ON [NotificationLogs] ([TraceId]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261214091521_AddNotificationLogs'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261214091521_AddNotificationLogs', N'10.0.16');
+END;
+
+COMMIT;
+GO
+
+BEGIN TRANSACTION;
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE TABLE [BroadcastNotifications] (
+        [BroadcastId] uniqueidentifier NOT NULL,
+        [BroadcastType] varchar(20) NOT NULL,
+        [Topic] varchar(900) NULL,
+        [TotalCount] int NOT NULL,
+        [SuccessCount] int NOT NULL,
+        [FailureCount] int NOT NULL,
+        [ProviderMessageId] varchar(200) NULL,
+        [ErrorCode] varchar(50) NULL,
+        [Title] nvarchar(200) NOT NULL,
+        [Body] nvarchar(1000) NOT NULL,
+        [ImageUrl] nvarchar(1000) NULL,
+        [IconUrl] nvarchar(1000) NULL,
+        [ClickUrl] nvarchar(1000) NULL,
+        [ClickLabel] nvarchar(30) NULL,
+        [Reference] nvarchar(50) NULL,
+        [Category] varchar(30) NULL,
+        [Data] nvarchar(4000) NULL,
+        [Priority] varchar(10) NOT NULL,
+        [Status] varchar(20) NOT NULL,
+        [TraceId] varchar(64) NULL,
+        [CreatedDate] datetime2 NOT NULL,
+        CONSTRAINT [PK_BroadcastNotifications] PRIMARY KEY ([BroadcastId])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE TABLE [PersonalNotifications] (
+        [NotificationId] uniqueidentifier NOT NULL,
+        [UserId] nvarchar(100) NULL,
+        [Token] varchar(4096) NOT NULL,
+        [ProviderMessageId] varchar(200) NULL,
+        [ErrorCode] varchar(50) NULL,
+        [IsRead] bit NOT NULL,
+        [ReadDate] datetime2 NULL,
+        [Title] nvarchar(200) NOT NULL,
+        [Body] nvarchar(1000) NOT NULL,
+        [ImageUrl] nvarchar(1000) NULL,
+        [IconUrl] nvarchar(1000) NULL,
+        [ClickUrl] nvarchar(1000) NULL,
+        [ClickLabel] nvarchar(30) NULL,
+        [Reference] nvarchar(50) NULL,
+        [Category] varchar(30) NULL,
+        [Data] nvarchar(4000) NULL,
+        [Priority] varchar(10) NOT NULL,
+        [Status] varchar(20) NOT NULL,
+        [TraceId] varchar(64) NULL,
+        [CreatedDate] datetime2 NOT NULL,
+        CONSTRAINT [PK_PersonalNotifications] PRIMARY KEY ([NotificationId])
+    );
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE INDEX [IX_BroadcastNotifications_BroadcastType_CreatedDate] ON [BroadcastNotifications] ([BroadcastType], [CreatedDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE INDEX [IX_BroadcastNotifications_CreatedDate] ON [BroadcastNotifications] ([CreatedDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE INDEX [IX_PersonalNotifications_CreatedDate] ON [PersonalNotifications] ([CreatedDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    CREATE INDEX [IX_PersonalNotifications_UserId_CreatedDate] ON [PersonalNotifications] ([UserId], [CreatedDate]);
+END;
+
+IF NOT EXISTS (
+    SELECT * FROM [__EFMigrationsHistory]
+    WHERE [MigrationId] = N'20261215041347_AddPersonalAndBroadcastNotifications'
+)
+BEGIN
+    INSERT INTO [__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261215041347_AddPersonalAndBroadcastNotifications', N'10.0.16');
+END;
+
+COMMIT;
+GO
+

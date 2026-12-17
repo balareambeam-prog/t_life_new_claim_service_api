@@ -17,11 +17,64 @@ Codes (`code`): `00`, `INVALID_REQUEST`, `SMS_FAILED`, `OTP_INVALID`, `OTP_EXPIR
 
 OTP rules: expires after `SMSExpire` minutes. `SMSReject` wrong attempts lock the number for `SMSDown` minutes. Sending a new OTP revokes the previous one.
 
-## Logs (3 places, correlated by the same TraceId)
+## Push notifications (`api/Notification/*`, FCM)
+
+| Endpoint | Description | Status |
+|---|---|---|
+| `POST /api/Notification/SendToDevice` | Send to one device (`token`) | 200 / 400 / 502 / 503 |
+| `POST /api/Notification/BroadcastToDevices` | Same message to many devices (`tokens`), sent in FCM batches of 500, up to `Fcm:MaxBroadcastTokens` | 200 / 400 / 502 / 503 |
+| `POST /api/Notification/SendToTopic` | Send to a group: every device subscribed to `topic` | 200 / 400 / 502 / 503 |
+| `POST /api/Notification/SubscribeTopic` | Add `tokens` to a group (`topic`) | 200 / 400 / 502 / 503 |
+| `POST /api/Notification/UnsubscribeTopic` | Remove `tokens` from a group (`topic`) | 200 / 400 / 502 / 503 |
+
+Body fields:
+
+| Field | In the card | Notes |
+|---|---|---|
+| `title`, `body` | Title, text | Required. `\n` = new line |
+| `image_url` | Large banner | https. Also shown in the system tray (Android: big picture; iOS needs a Notification Service Extension) |
+| `icon_url` | Small icon at the top | https |
+| `click_url`, `click_label` | "Click" link | https URL or app deep link (`tlife://...`); http/javascript/data are refused |
+| `reference` | Chip under the card (e.g. policy no.) | max 50 |
+| `category` | For the app's icon/tab/filter | e.g. `promotion`, `claim` |
+| `data` | | Extra string key/values for the app |
+| `priority`, `android_channel_id`, `badge` | | |
+
+FCM limits a message to 4 KB. Title and body are sent twice (tray + data), and Thai text is 3 bytes per character in UTF-8: a request over the limit gets 400 with the size.
+
+**Data payload received by the app** (render the in-app card from this; Android gives only data to the app when a tray notification is tapped):
+`notification_id`, `sent_at` (UTC, `yyyy-MM-ddTHH:mm:ssZ`), `title`, `body`, `image_url`, `icon_url`, `click_url`, `click_label`, `reference`, `category`, plus the request's own `data` keys.
+
+Codes: `00`, `NOTIFY_PARTIAL` (200, some tokens failed, see `data.failures`), `NOTIFY_FAILED` (502), `NOTIFY_TOKEN_INVALID` (400, token unregistered: delete it), `NOTIFY_NOT_CONFIGURED` (503), `INVALID_REQUEST`.
+`failures[].remove_token = true` marks tokens that will never work again: the caller should delete them.
+
+Credentials: a Firebase service account with the "Firebase Cloud Messaging API Admin" role. The Firebase app is created on first use, so the API starts even when FCM is not configured.
+
+```powershell
+dotnet user-secrets set "Fcm:CredentialJson" (Get-Content .\firebase-service-account.json -Raw)
+# or: dotnet user-secrets set "Fcm:CredentialFile" "C:\secure\firebase-service-account.json"
+```
+
+`Fcm:DryRun=true` validates messages with FCM without delivering them (topic subscribe/unsubscribe is not affected).
+
+### FCM test page / mock app (Development only)
+
+`https://localhost:7067/fcm-test/` (files in `wwwroot/fcm-test`, served only in Development and never published):
+
+1. Paste the Firebase **web** app config and the **VAPID key** (Project settings → Cloud Messaging → Web Push certificates), then Save.
+2. Click "เปิดรับ Notification" and allow notifications: the page gets an FCM token for this browser.
+3. Send from the right-hand panel (calls this API: device / broadcast / topic, subscribe / unsubscribe) or from Postman with that token.
+4. The mock app shows the inbox card (icon, title, body, Click, image, reference, time) and a heads-up banner; Chrome shows a system notification. With the tab hidden or closed, Chrome shows it from the service worker and the card is added to the inbox the next time the page is opened.
+
+## Logs and records (correlated by the same TraceId)
 
 1. **File**: `Logs/t_life_claim_api-yyyyMMdd.txt` (rolls daily, kept 30 days; configured under `Serilog` in appsettings). Mobile numbers are masked (081***5678).
 2. **`ApiLogs` table**: every request/response (LoggingMiddleware → queue → background batch insert). The `Authorization`/`Cookie` headers and the `otp`/`password` fields are masked.
 3. **`SmsLogs` table**: every call to the SMS provider (status, provider message id, duration). OTP codes are stored as `******`.
+4. **Notification tables** (what was sent, for reports and a future inbox; same id as `data.notification_id` in the app):
+   - **`PersonalNotifications`**: one row per `SendToDevice` (individual): `UserId` (optional `user_id` in the request), `Token`, card content, `Status` (`SENT`/`FAILED`), FCM message id / error, `IsRead`.
+   - **`BroadcastNotifications`**: one row per broadcast. `BroadcastType` = `INDIVIDUAL` (`BroadcastToDevices`, per-token results in `NotificationLogs` where `BatchId = BroadcastId`) or `GROUP` (`SendToTopic`, with `Topic`). Counts and `Status` (`SENT`/`PARTIAL`/`FAILED`).
+5. **`NotificationLogs` table**: every FCM message (one row per token for a broadcast, grouped by `BatchId`), with the FCM message id or error code. Tokens are masked in the file log.
 
 The `SendOtp` table stores only an HMAC hash of the OTP code, never the code itself.
 
