@@ -56,7 +56,9 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
             _gateway.Reset();
             _gateway.Setup(g => g.SendAsync(It.IsAny<SmsSendCommand>(), It.IsAny<CancellationToken>()))
                 .Callback<SmsSendCommand, CancellationToken>((c, _) => _sent.Add(c))
-                .ReturnsAsync(new SmsSendResult(success, success ? "0" : "1", null));
+                .ReturnsAsync(success
+                    ? new SmsSendResult(true, "0", "m1")
+                    : new SmsSendResult(false, "504", null, "504", SmsProviderErrors.Describe("504")));
         }
 
         private string LastOtpCode() => Regex.Match(_sent[^1].Message, @"OTP (\d{6})").Groups[1].Value;
@@ -169,6 +171,7 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
 
             result.Success.Should().BeFalse();
             result.Code.Should().Be(ResponseCodes.SmsFailed);
+            result.Message.Should().Be("Send Otp not Success. [504] Insufficient Balance (เครดิตที่มีอยู่ไม่พอส่ง หรือเครดิตหมดอายุการใช้งาน)");
             _db.ChangeTracker.Clear();
             _db.SendOtps.Single().IsUsed.Should().BeTrue();
         }
@@ -193,6 +196,7 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
             var failed = await _service.SendMessageAsync(new SmsMessageRequest { To = Phone, Name = "Somchai" });
             failed.Success.Should().BeFalse();
             failed.Code.Should().Be(ResponseCodes.SmsFailed);
+            failed.Message.Should().StartWith("Send Message not Success. [504] Insufficient Balance");
         }
 
         [Fact]

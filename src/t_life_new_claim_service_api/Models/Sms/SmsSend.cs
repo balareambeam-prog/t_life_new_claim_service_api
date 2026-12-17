@@ -13,5 +13,12 @@ namespace t_life_new_claim_service_api.Models.Sms
     /// <param name="OtpId">Related SendOtp row, if any.</param>
     public sealed record SmsSendCommand(string To, string Message, string LogMessage, string MessageType, Guid? OtpId = null);
 
-    public sealed record SmsSendResult(bool IsSuccess, string? ProviderStatus, string? ProviderMessageId);
+    /// <param name="ErrorCode">Provider STATUS (e.g. 504), HTTP_{status}, or NETWORK_ERROR; null on success.</param>
+    /// <param name="ErrorMessage">Description of <paramref name="ErrorCode"/>; null on success.</param>
+    public sealed record SmsSendResult(
+        bool IsSuccess,
+        string? ProviderStatus,
+        string? ProviderMessageId,
+        string? ErrorCode = null,
+        string? ErrorMessage = null);
 }

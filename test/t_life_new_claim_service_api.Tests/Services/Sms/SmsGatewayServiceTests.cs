@@ -56,8 +56,33 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
             log.HttpStatusCode.Should().Be(200);
         }
 
+        [Theory]
+        [InlineData("500", "Service Error or Invalid Request Parameter")]
+        [InlineData("501", "Incomplete Request")]
+        [InlineData("502", "Authentication Failed")]
+        [InlineData("503", "Data Format Error")]
+        [InlineData("504", "Insufficient Balance")]
+        [InlineData("505", "Invalid Mobile No.")]
+        [InlineData("506", "Invalid Activation Key")]
+        [InlineData("507", "Sender Not Allowed")]
+        public async Task Provider_error_code_is_returned_and_logged_with_its_description(string status, string description)
+        {
+            _http.When("https://sms.test/*").Respond("text/plain", $"STATUS={status}\nEND=OK");
+            await using var db = _sqlite.CreateContext();
+
+            var result = await CreateService(db).SendAsync(new SmsSendCommand("0812345678", "m", "m", SmsMessageTypes.General));
+
+            result.IsSuccess.Should().BeFalse();
+            result.ErrorCode.Should().Be(status);
+            result.ErrorMessage.Should().StartWith(description);
+
+            var log = db.SmsLogs.Single();
+            log.ProviderStatus.Should().Be(status);
+            log.ErrorMessage.Should().StartWith($"{status}: {description}");
+        }
+
         [Fact]
-        public async Task Provider_status_not_zero_is_a_failure()
+        public async Task Unknown_provider_status_keeps_the_code()
         {
             _http.When("https://sms.test/*").Respond("text/plain", "STATUS=104\nEND=OK");
             await using var db = _sqlite.CreateContext();
@@ -65,7 +90,21 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
             var result = await CreateService(db).SendAsync(new SmsSendCommand("0812345678", "m", "m", SmsMessageTypes.General));
 
             result.IsSuccess.Should().BeFalse();
-            db.SmsLogs.Single().ErrorMessage.Should().Be("Provider STATUS=104");
+            result.ErrorCode.Should().Be("104");
+            db.SmsLogs.Single().ErrorMessage.Should().StartWith("104: Unknown provider error");
+        }
+
+        [Fact]
+        public async Task Success_has_no_error()
+        {
+            _http.When("https://sms.test/*").Respond("text/plain", "STATUS=0\nMESSAGE_ID=1\nEND=OK");
+            await using var db = _sqlite.CreateContext();
+
+            var result = await CreateService(db).SendAsync(new SmsSendCommand("0812345678", "m", "m", SmsMessageTypes.General));
+
+            result.IsSuccess.Should().BeTrue();
+            result.ErrorCode.Should().BeNull();
+            db.SmsLogs.Single().ErrorMessage.Should().BeNull();
         }
 
         [Fact]
@@ -82,6 +121,8 @@ namespace t_life_new_claim_service_api.Tests.Services.Sms
                 .IsSuccess.Should().BeFalse();
 
             db.SmsLogs.Select(x => x.HttpStatusCode).Should().BeEquivalentTo(new int?[] { 503, null });
+            db.SmsLogs.Select(x => x.ErrorMessage!.Substring(0, x.ErrorMessage.IndexOf(':')))
+                .Should().BeEquivalentTo(new[] { "HTTP_503", "NETWORK_ERROR" });
         }
     }
 }

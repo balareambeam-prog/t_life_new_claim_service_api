@@ -13,6 +13,24 @@ SMS / OTP service for Claim, ported from the Sms module of `t_life_new_web_site_
 | `GET /health` | Health check (includes the DB) | |
 
 Codes (`code`): `00`, `INVALID_REQUEST`, `SMS_FAILED`, `OTP_INVALID`, `OTP_EXPIRED`, `OTP_LIMIT`
+
+When `code` is `SMS_FAILED`, `message` ends with the reason, for example `Send Otp not Success. [504] Insufficient Balance (...)`. The same text is stored in `SmsLogs.ErrorMessage`.
+
+| Error code | Meaning |
+|---|---|
+| `500` | Service Error or Invalid Request Parameter (Service ที่เรียกไปไม่มีตัวตนอยู่จริง หรือ parameter ที่ส่งมาไม่ถูกต้อง) |
+| `501` | Incomplete Request (การร้องขอไม่สมบูรณ์) |
+| `502` | Authentication Failed: wrong account or password (username หรือ password ไม่ถูกต้อง) * |
+| `503` | Data Format Error (รูปแบบของข้อมูลไม่ถูกต้อง) |
+| `504` | Insufficient Balance (เครดิตไม่พอส่ง หรือเครดิตหมดอายุการใช้งาน) * |
+| `505` | Invalid Mobile No. (เบอร์มือถือไม่ถูกต้อง หรือไม่มีอยู่จริงในระบบ) |
+| `506` | Invalid Activation Key (รหัสสำหรับลงทะเบียนไม่ถูกต้อง) * |
+| `507` | Sender Not Allowed (Sender ที่ใช้งานอยู่ไม่มีอยู่จริงในระบบ) * |
+| `HTTP_xxx` | The provider answered with an HTTP error |
+| `TIMEOUT` / `NETWORK_ERROR` | No answer from the provider in time, or the connection failed |
+
+`500`–`507` are the SmartComm (sc4msg) `STATUS` codes. \* These are problems with the account or the configuration, so every SMS fails until they are fixed. They are logged at Error level, so alerts can fire. All other codes are logged at Warning level.
+
 `checksum` = HMAC-SHA256(`MessageOtpKey:ClientSecret`, message_id + ref + otp + success), the same format as web_site_api
 
 OTP rules: expires after `SMSExpire` minutes. `SMSReject` wrong attempts lock the number for `SMSDown` minutes. Sending a new OTP revokes the previous one.

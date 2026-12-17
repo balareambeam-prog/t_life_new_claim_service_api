@@ -55,7 +55,7 @@ namespace t_life_new_claim_service_api.Services.Sms
                 new SmsSendCommand(to, message, message, SmsMessageTypes.General), cancellationToken);
 
             if (!result.IsSuccess)
-                return Fail<string>(ResponseCodes.SmsFailed, "Send Message not Success.");
+                return Fail<string>(ResponseCodes.SmsFailed, WithError("Send Message not Success.", result));
 
             return new Response<string> { Success = true, Code = ResponseCodes.Success, Data = message, Message = "Send Message Success." };
         }
@@ -119,7 +119,7 @@ namespace t_life_new_claim_service_api.Services.Sms
                 otp.IsUsed = true;
                 otp.UpdateDate = now;
                 await _messageOtpQuery.UpdateAsync(otp, CancellationToken.None);
-                return Fail<MessageOtpResponse>(ResponseCodes.SmsFailed, "Send Otp not Success.");
+                return Fail<MessageOtpResponse>(ResponseCodes.SmsFailed, WithError("Send Otp not Success.", sent));
             }
 
             return new Response<MessageOtpResponse>
@@ -206,6 +206,10 @@ namespace t_life_new_claim_service_api.Services.Sms
 
         private static Response<T> Fail<T>(string code, string message, T? data = default)
             => new() { Success = false, Code = code, Message = message, Data = data };
+
+        /// <summary>"Send Otp not Success. [504] Insufficient Balance (...)".</summary>
+        private static string WithError(string message, SmsSendResult result)
+            => result.ErrorCode is null ? message : $"{message} [{result.ErrorCode}] {result.ErrorMessage}";
 
         /// <summary>The OTP id is part of the input so equal codes never produce equal hashes.</summary>
         internal string HashOtp(Guid otpId, string otpCode)

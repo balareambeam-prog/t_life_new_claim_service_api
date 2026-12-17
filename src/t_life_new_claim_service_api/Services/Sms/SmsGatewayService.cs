@@ -10,7 +10,7 @@ namespace t_life_new_claim_service_api.Services.Sms
 {
     /// <summary>
     /// sc4msg provider: POST {SMSUrl}?ACCOUNT=..&amp;PASSWORD=..&amp;MOBILE=..&amp;MESSAGE=..
-    /// The response body is KEY=VALUE lines; STATUS=0 means accepted.
+    /// The response body is KEY=VALUE lines; STATUS=0 means accepted, other values: see <see cref="SmsProviderErrors"/>.
     /// </summary>
     public class SmsGatewayService(
         HttpClient httpClient,
@@ -52,9 +52,10 @@ namespace t_life_new_claim_service_api.Services.Sms
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    log.ErrorMessage = $"Provider returned HTTP {(int)response.StatusCode}";
-                    logger.LogError("SMS provider returned HTTP {StatusCode} for {Mobile}", (int)response.StatusCode, maskedTo);
-                    result = new SmsSendResult(false, null, null);
+                    var httpStatus = (int)response.StatusCode;
+                    log.ErrorMessage = $"HTTP_{httpStatus}: Provider returned HTTP {httpStatus} (provider ตอบกลับ HTTP {httpStatus})";
+                    logger.LogError("SMS provider returned HTTP {StatusCode} for {Mobile}", httpStatus, maskedTo);
+                    result = new SmsSendResult(false, null, null, $"HTTP_{httpStatus}", $"Provider returned HTTP {httpStatus}");
                 }
                 else
                 {
@@ -64,25 +65,36 @@ namespace t_life_new_claim_service_api.Services.Sms
                     log.ProviderMessageId = parsed.MessageId;
                     log.ProviderTaskId = parsed.TaskId;
 
-                    var accepted = parsed.Status == "0";
+                    var accepted = parsed.Status == SmsProviderErrors.Success;
                     if (accepted)
                     {
                         logger.LogInformation("SMS to {Mobile} accepted. MessageId {ProviderMessageId}", maskedTo, parsed.MessageId);
+                        result = new SmsSendResult(true, parsed.Status, parsed.MessageId);
                     }
                     else
                     {
-                        log.ErrorMessage = $"Provider STATUS={parsed.Status ?? "(none)"}";
-                        logger.LogWarning("SMS to {Mobile} rejected by provider. STATUS={Status}", maskedTo, parsed.Status);
-                    }
+                        var description = SmsProviderErrors.Describe(parsed.Status);
+                        log.ErrorMessage = SmsProviderErrors.Format(parsed.Status);
 
-                    result = new SmsSendResult(accepted, parsed.Status, parsed.MessageId);
+                        // Account/config problems (wrong password, no credit, ...) break every SMS: log as Error so alerts fire.
+                        logger.Log(
+                            SmsProviderErrors.IsAccountProblem(parsed.Status) ? LogLevel.Error : LogLevel.Warning,
+                            "SMS to {Mobile} rejected by provider. STATUS={Status} {StatusDescription}",
+                            maskedTo, parsed.Status, description);
+
+                        result = new SmsSendResult(false, parsed.Status, parsed.MessageId, parsed.Status ?? "NO_STATUS", description);
+                    }
                 }
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {
-                log.ErrorMessage = ex.GetType().Name + ": " + ex.Message;
-                logger.LogError(ex, "SMS to {Mobile} failed", maskedTo);
-                result = new SmsSendResult(false, null, null);
+                var code = ex is TaskCanceledException ? "TIMEOUT" : "NETWORK_ERROR";
+                var description = ex is TaskCanceledException
+                    ? "Provider did not respond in time (provider ไม่ตอบกลับภายในเวลาที่กำหนด)"
+                    : "Cannot connect to provider (เชื่อมต่อ provider ไม่ได้)";
+                log.ErrorMessage = $"{code}: {description} - {ex.GetType().Name}: {ex.Message}";
+                logger.LogError(ex, "SMS to {Mobile} failed. {ErrorCode}", maskedTo, code);
+                result = new SmsSendResult(false, null, null, code, description);
             }
 
             stopwatch.Stop();
